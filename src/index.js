@@ -335,12 +335,14 @@ const checkSummariesAndMentions = async () => {
     const sendCrit = await checkSchedule('CRIT', config.SUMMARY_SCHEDULE_CRIT || "6:00,14:30");
     const sendWarn = await checkSchedule('WARN', config.SUMMARY_SCHEDULE_WARN || "6:00,14:30");
 
-    if (sendCrit) sendSummary("CRIT");
-    if (sendWarn) sendSummary("WARN");
+    if (sendCrit) await sendSummary("CRIT");
+    if (sendWarn) await sendSummary("WARN");
 };
 
-// Check every minute
-setInterval(checkSummariesAndMentions, 60 * 1000);
+// Check every minute. Errors are logged instead of becoming unhandled rejections, which would exit the process.
+setInterval(() => {
+    checkSummariesAndMentions().catch(error => console.error('Error in periodic check:', error));
+}, 60 * 1000);
 
 app.listen(config.PORT, () => {
     console.log(`Server is running on port ${config.PORT}`);
