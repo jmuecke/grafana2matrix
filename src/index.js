@@ -1,7 +1,7 @@
 import express from 'express';
 import { MatrixServer } from './matrix.js';
 import { createMatrixMessage, createSummaryMessage, createSilencesMessage } from './messages.js';
-import { checkMentionMessages, checkSchedule, getAlertSeverityFilterFunction, getAlertValue } from './util.js';
+import { checkMentionMessages, checkSchedule, getAlertSeverityFilterFunction, getAlertValue, formatTime } from './util.js';
 import { 
     initDB, 
     getAllActiveAlerts, 
@@ -292,21 +292,11 @@ let counter = 0;
 const checkSummariesAndMentions = async () => {
     if (counter === 0 && config.KEEP_ALIVE_INTERVAL !== 0) {
 
-        let lastWebhook = getBotState('last_webhook_received');
-        let lastMatrix = getBotState('last_matrix_received');
+        const lastWebhook = getBotState('last_webhook_received');
+        const lastMatrix = getBotState('last_matrix_received');
 
-        if (lastWebhook) {
-            lastWebhook = new Date(lastWebhook).toLocaleString("en-GB");
-        } else {
-            lastWebhook = 'Never';
-        }
-
-        if (lastMatrix) {
-            lastMatrix = new Date(lastMatrix).toLocaleString("en-GB");
-        } else {
-            lastMatrix = 'Never';
-        }
-        const statusMessage = `Last Matrix Check: ${lastMatrix} (UTC) Last Webhook received: ${lastWebhook} (UTC)`;
+        const statusMessage = `Last Matrix Check: ${lastMatrix ? formatTime(lastMatrix) : 'Never'} ` +
+            `Last Webhook received: ${lastWebhook ? formatTime(lastWebhook) : 'Never'}`;
         const storedStatusId = getBotState('status_message_id');
         
         if (storedStatusId) {

@@ -203,6 +203,19 @@ const getAlertSeverityFilterFunction = (severity) => {
     return alert => matcherFunc(getAlertValue(alert, "severity", "UNKNOWN").toUpperCase());
 }
 
+// Formats an absolute time in the configured TIMEZONE, always including the zone name,
+// e.g. "09/12/2026, 20:00:16 CET".
+const formatTime = (date) => {
+    // Fields are spelled out: with timeZoneName alone, en-GB stops zero-padding the hour.
+    return new Date(date).toLocaleString("en-GB", {
+        timeZone: config.TIMEZONE,
+        timeZoneName: "short",
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+        hourCycle: "h23",
+    });
+}
+
 const getAlertValue = (a, label, defaultValue = undefined) => {
     return a.labels?.[label] || a.annotations?.[label] || defaultValue;
 }
@@ -221,4 +234,4 @@ const getAdditionalLabels = (alert) => {
     return labels;
 };
 
-export { getMentionConfig, isCritical, isWarn, parseTimeToMinutes, sortAlertsByUsers, checkMentionMessages, checkSchedule, getSeverityMatchFunction, getAlertSeverityFilterFunction, getAlertValue, getAdditionalLabels };
+export { getMentionConfig, isCritical, isWarn, parseTimeToMinutes, sortAlertsByUsers, checkMentionMessages, checkSchedule, getSeverityMatchFunction, getAlertSeverityFilterFunction, getAlertValue, formatTime, getAdditionalLabels };

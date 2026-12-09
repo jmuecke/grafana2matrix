@@ -66,6 +66,19 @@ export function reloadConfig() {
     config.DB_FILE = get('DB_FILE', 'alerts.db');
     config.KEEP_ALIVE_INTERVAL = get('KEEP_ALIVE_INTERVAL', 60);
     config.ADDITIONAL_LABELS = get('ADDITIONAL_LABELS');
+    config.TIMEZONE = validTimeZone(get('TIMEZONE', 'UTC'));
+}
+
+// IANA time zone used to display absolute times (e.g. "Europe/Berlin"). An invalid value would make
+// every time formatting call throw, so fall back to UTC instead.
+function validTimeZone(timeZone) {
+    try {
+        new Intl.DateTimeFormat('en-GB', { timeZone });
+        return timeZone;
+    } catch {
+        console.warn(`Invalid TIMEZONE "${timeZone}", falling back to UTC`);
+        return 'UTC';
+    }
 }
 
 // Initial load

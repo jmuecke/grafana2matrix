@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { getAlertValue, getMentionConfig, isCritical, isWarn , getAdditionalLabels } from "./util.js";
+import { getAlertValue, getMentionConfig, isCritical, isWarn , getAdditionalLabels, formatTime } from "./util.js";
 
 // add dayjs plugins
 import relativeTime from 'dayjs/plugin/relativeTime.js';
@@ -216,7 +216,7 @@ const createSilencesMessage = (silencedAlerts, silences, severity = null) => {
             const visibleMatchers = allMatchers.filter(m => !m.name.startsWith('__'));
             const matchers = (visibleMatchers.length > 0 ? visibleMatchers : allMatchers).map(formatMatcher).join(', ');
 
-            message += `**Silence until ${end.toLocaleString("en-GB")} (${dayjs(end).fromNow()})**\n`;
+            message += `**Silence until ${formatTime(end)} (${dayjs(end).fromNow()})**\n`;
             message += `Matchers: ${matchers || 'none'}\n`;
             message += `Created by ${silence.createdBy || 'Unknown'}: ${silence.comment || 'No comment'}\n`;
         } else {

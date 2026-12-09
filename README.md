@@ -66,6 +66,7 @@ MATRIX_ACCESS_TOKEN=your_matrix_access_token
 MATRIX_ROOM_ID=!your_room_id:matrix.org
 KEEP_ALIVE_INTERVAL=60            # update interval for the status message, set to 0 to disable
 ADDITIONAL_LABELS=label1,label2,annotation3 #optional
+TIMEZONE=Europe/Berlin            # IANA time zone for times shown in messages (default: UTC); summary schedules stay in UTC
 
 # Grafana Configuration (Required for Silencing)
 GRAFANA_URL=https://your-grafana-instance.com
