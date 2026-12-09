@@ -70,7 +70,7 @@ async function createGrafanaSilence(alertId, matrixEventId) {
         return;
     }
 
-    const silenceResult = sendGrafanaSilence(alert, new Date());
+    const silenceResult = await sendGrafanaSilence(alert, new Date());
     let reaction = '☑️';
     const host = getAlertValue(alert, "host") ?? getAlertValue(alert, "instance") ?? "Unknown Host";
     const severity = getAlertValue(alert, "severity", "UNKNOWN");
