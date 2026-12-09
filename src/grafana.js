@@ -104,4 +104,11 @@ const fetchSilencedAlerts = async () => {
         .map(a => ({ ...a, labels: a.labels ?? {}, annotations: a.annotations ?? {} }));
 }
 
-export { sendGrafanaSilence, fetchGrafanaSilences, fetchSilencedAlerts };
+// Set of fingerprints of silenced alert instances, or null on failure
+// (callers must not prune state in that case).
+const fetchSilencedAlertFingerprints = async () => {
+    const alerts = await fetchSilencedAlerts();
+    return alerts && new Set(alerts.map(a => a.fingerprint));
+}
+
+export { sendGrafanaSilence, fetchGrafanaSilences, fetchSilencedAlerts, fetchSilencedAlertFingerprints };

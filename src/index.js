@@ -18,7 +18,7 @@ import {
     setBotState,
     deleteBotState} from './db.js';
 import { config, reloadConfig } from './config.js';
-import { sendGrafanaSilence, fetchGrafanaSilences, fetchSilencedAlerts } from './grafana.js';
+import { sendGrafanaSilence, fetchGrafanaSilences, fetchSilencedAlerts, fetchSilencedAlertFingerprints } from './grafana.js';
 
 const app = express();
 
@@ -37,6 +37,21 @@ app.use((req, _res, next) => {
 });
 
 const matrix = new MatrixServer(config.MATRIX_HOMESERVER_URL, config.MATRIX_ROOM_ID, config.MATRIX_ACCESS_TOKEN);
+
+// Drop stored state for alerts that were silenced directly in Grafana (not via the bot).
+// Grafana sends no webhook for silenced alerts, so without this they would linger in the DB.
+const pruneSilencedAlerts = async () => {
+    const silenced = await fetchSilencedAlertFingerprints();
+    if (!silenced) return;
+
+    for (const alert of getAllActiveAlerts()) {
+        if (silenced.has(alert.fingerprint)) {
+            console.log(`Alert silenced in Grafana, dropping state: ${alert.fingerprint} (${alert.labels?.alertname})`);
+            deleteActiveAlert(alert.fingerprint);
+            deleteMessageMapByAlertId(alert.fingerprint);
+        }
+    }
+};
 
 const sendSummary = async (severity, enforceSending = false) => {
     const severityFilter = getAlertSeverityFilterFunction(severity);
@@ -112,6 +127,7 @@ matrix.on("userMessage", async (event) => {
         if (parts.length > 1) {
             const severity = parts[1].toUpperCase();
             console.log(`Received manual summary request for: ${severity}`);
+            await pruneSilencedAlerts();
             await sendSummary(severity, true);
         } else {
             await matrix.sendMatrixNotification("Usage: .summary <severity> (e.g. CRITICAL, WARNING)");
@@ -307,6 +323,8 @@ const checkSummariesAndMentions = async () => {
     }   
     counter = (counter + 1) % config.KEEP_ALIVE_INTERVAL;
     
+    await pruneSilencedAlerts();
+
     // Check mentions
     const messages = checkMentionMessages(getAllActiveAlerts(), "loop");
 
