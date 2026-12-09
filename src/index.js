@@ -1,7 +1,7 @@
 import express from 'express';
 import { MatrixServer } from './matrix.js';
 import { createMatrixMessage, createSummaryMessage, createSilencesMessage } from './messages.js';
-import { checkMentionMessages, checkSchedule, getSilencesFilterFunction, getSeverityMatchFunction, getAlertValue } from './util.js';
+import { checkMentionMessages, checkSchedule, getAlertSeverityFilterFunction, getAlertValue } from './util.js';
 import { 
     initDB, 
     getAllActiveAlerts, 
@@ -18,7 +18,7 @@ import {
     setBotState,
     deleteBotState} from './db.js';
 import { config, reloadConfig } from './config.js';
-import { sendGrafanaSilence, fetchGrafanaSilences } from './grafana.js';
+import { sendGrafanaSilence, fetchGrafanaSilences, fetchSilencedAlerts } from './grafana.js';
 
 const app = express();
 
@@ -39,25 +39,17 @@ app.use((req, _res, next) => {
 const matrix = new MatrixServer(config.MATRIX_HOMESERVER_URL, config.MATRIX_ROOM_ID, config.MATRIX_ACCESS_TOKEN);
 
 const sendSummary = async (severity, enforceSending = false) => {
-    const alertsForSeverity = [];
-    
-    const matcherFunc = getSeverityMatchFunction(severity);
-
-    for (const alert of getAllActiveAlerts()) {
-        const sev = getAlertValue(alert, "severity", "UNKNOWN").toUpperCase();        
-
-        if (matcherFunc(sev)) {
-            alertsForSeverity.push(alert);
-        }
-    }
+    const severityFilter = getAlertSeverityFilterFunction(severity);
+    const alertsForSeverity = getAllActiveAlerts().filter(severityFilter);
 
     if (config.SUMMARY_SCHEDULE_SKIP_EMPTY && alertsForSeverity.length === 0 && !enforceSending) {
         console.log(`Skipping summary for severity: ${severity}`);
         return;
     } else {
         console.log(`Sending summary for severity: ${severity}`);
-        const silencesWithSeverity = (await fetchGrafanaSilences()).filter(getSilencesFilterFunction(severity));
-        const summaryMessage = createSummaryMessage(severity, alertsForSeverity, silencesWithSeverity);
+        const silencedAlerts = await fetchSilencedAlerts();
+        const silencedCount = silencedAlerts ? silencedAlerts.filter(severityFilter).length : null;
+        const summaryMessage = createSummaryMessage(severity, alertsForSeverity, silencedCount);
         await matrix.sendMatrixNotification(summaryMessage);
     }
 };
@@ -128,17 +120,18 @@ matrix.on("userMessage", async (event) => {
 
     if (body.startsWith(".silences")) {
         await matrix.sendReaction(event.event_id, '☑️');
-        let filterFunc = () => true;
         const parts = body.split(/\s+/);
-
-        if (parts.length > 1) {
-            filterFunc = getSilencesFilterFunction(parts[1]);
-        }
+        const severity = parts.length > 1 && parts[1] ? parts[1].toUpperCase() : null;
 
         try {
-            console.log("Fetching silences...");
-            const silences = (await fetchGrafanaSilences()).filter(filterFunc);
-            const message = createSilencesMessage(silences);
+            console.log("Fetching silenced alerts...");
+            const [silencedAlerts, silences] = await Promise.all([fetchSilencedAlerts(), fetchGrafanaSilences()]);
+            if (!silencedAlerts || !silences) {
+                throw new Error("Grafana request failed (see bot log)");
+            }
+
+            const filtered = severity ? silencedAlerts.filter(getAlertSeverityFilterFunction(severity)) : silencedAlerts;
+            const message = createSilencesMessage(filtered, silences, severity);
             await matrix.sendMatrixNotification(message);
         } catch (error) {
             console.error("Failed to fetch silences:", error);

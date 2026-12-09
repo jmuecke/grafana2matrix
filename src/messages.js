@@ -119,11 +119,20 @@ const createPersistentAlertMessage = (alertsWithUsers) => {
     return msg;
 };
 
-const createSummaryMessage = (severity, alertsForSeverity, silences = []) => {
+// silencedCount: number of silenced alerts of this severity, or null if Grafana couldn't be queried.
+const createSilencedCountLine = (severity, silencedCount) => {
+    if (silencedCount === null || silencedCount === undefined) {
+        return `\nSilenced alerts could not be fetched from Grafana.\n`;
+    }
+    return `\nThere are currently ${silencedCount} silenced alerts for this severity. (List them with .silences ${severity})\n`;
+};
+
+const createSummaryMessage = (severity, alertsForSeverity, silencedCount = null) => {
 
     if (alertsForSeverity.length === 0) {
         let summaryMessage = `## 📋 ${severity} Alert Summary\n`;
-        summaryMessage += "No active alerts!"
+        summaryMessage += "No active alerts!\n"
+        summaryMessage += createSilencedCountLine(severity, silencedCount);
         return summaryMessage;
     }
 
@@ -154,47 +163,75 @@ const createSummaryMessage = (severity, alertsForSeverity, silences = []) => {
         summaryMessage += `\n`;
     }
 
-    summaryMessage += `\nThere are currently ${silences.length} silenced alerts for this severity. (List them with .silences)\n`
+    summaryMessage += createSilencedCountLine(severity, silencedCount);
     return summaryMessage;
 }
 
-const createSilencesMessage = (silences) => {
-    if (!silences || silences.length === 0) {
-        return "## 🔇 Active Silences\n\nNo active silences found.";
+const formatMatcher = (m) => {
+    const isEqual = m.isEqual ?? true;
+    const op = m.isRegex ? (isEqual ? '=~' : '!~') : (isEqual ? '=' : '!=');
+    return `${m.name}${op}${m.value}`;
+};
+
+const endTime = (silence) => {
+    const t = new Date(silence?.endsAt).getTime();
+    return Number.isNaN(t) ? Number.POSITIVE_INFINITY : t;
+};
+
+// Lists silenced alerts grouped by the silence(s) suppressing them.
+// silencedAlerts: alert instances from /api/v2/alerts (already filtered by severity if requested)
+// silences: active silences from /api/v2/silences, used to describe the silencedBy IDs
+const createSilencesMessage = (silencedAlerts, silences, severity = null) => {
+    const scope = severity ? ` (${severity})` : '';
+
+    if (silencedAlerts.length === 0) {
+        return `## 🔇 Silenced Alerts${scope}\n\nNo silenced alerts.`;
     }
 
-    let message = `## 🔇 Active Silences (${silences.length})\n\n`;
+    const silencesById = new Map(silences.map(s => [s.id, s]));
 
-    // Sort by end time, soonest first
-    silences.sort((a, b) => {
-        const dateA = new Date(a.endsAt);
-        const dateB = new Date(b.endsAt);
-        if (Number.isNaN(dateA.getTime())) return 1;
-        if (Number.isNaN(dateB.getTime())) return -1;
-        return dateA.getTime() - dateB.getTime();
-    });
+    // silence id -> alerts it suppresses. An alert covered by several silences appears under each.
+    const groups = new Map();
+    for (const alert of silencedAlerts) {
+        for (const id of alert.status.silencedBy) {
+            if (!groups.has(id)) groups.set(id, []);
+            groups.get(id).push(alert);
+        }
+    }
 
-    for (const silence of silences) {
-        const start = new Date(silence.startsAt).toLocaleString("en-GB");
-        const end = new Date(silence.endsAt).toLocaleString("en-GB");
-        const createdBy = silence.createdBy || 'Unknown';
-        const comment = silence.comment || 'No comment';
-        
-        // Extract matchers to show what is silenced
-        const matchers = silence.matchers
-            .filter(m => m.name !== 'alertname') // Optional: hide alertname if redundant, but usually we want to see it
-            .map(m => `**${m.name}**: ${m.value}`)
-            .join(', ');
-        
-        // Try to find alertname specifically for better title
-        const alertnameMatcher = silence.matchers.find(m => m.name === 'alertname');
-        const alertname = alertnameMatcher ? alertnameMatcher.value : 'Global/Unknown';
+    // Soonest-expiring silence first
+    const silenceIds = [...groups.keys()].sort((a, b) => endTime(silencesById.get(a)) - endTime(silencesById.get(b)));
 
-        message += `### ${alertname}\n`;
-        message += `- **Matchers**: ${matchers}\n`;
-        message += `- **Duration**: ${start} to ${end}\n`;
-        message += `- **Created By**: ${createdBy}\n`;
-        message += `- **Comment**: ${comment}\n\n`;
+    let message = `## 🔇 Silenced Alerts${scope}: ${silencedAlerts.length} alerts, ${silenceIds.length} silences\n\n`;
+
+    // Only use what MatrixServer.formatMessageBody understands: **bold**, links, one leading "## "
+    // heading and plain lines. Same layout as the summary: a bold header line, then "- " lines.
+    for (const id of silenceIds) {
+        const silence = silencesById.get(id);
+
+        if (silence) {
+            const end = new Date(silence.endsAt);
+            // Hide Grafana-internal matchers such as __alert_rule_uid__ unless they are all there is
+            const allMatchers = silence.matchers ?? [];
+            const visibleMatchers = allMatchers.filter(m => !m.name.startsWith('__'));
+            const matchers = (visibleMatchers.length > 0 ? visibleMatchers : allMatchers).map(formatMatcher).join(', ');
+
+            message += `**Silence until ${end.toLocaleString("en-GB")} (${dayjs(end).fromNow()})**\n`;
+            message += `Matchers: ${matchers || 'none'}\n`;
+            message += `Created by ${silence.createdBy || 'Unknown'}: ${silence.comment || 'No comment'}\n`;
+        } else {
+            // Silence expired or was created between the two API calls
+            message += `**Silence ${id}**\n`;
+        }
+
+        const alerts = groups.get(id).map(alert => {
+            const alertName = alert.labels.alertname || 'Unknown Alert';
+            const host = getAlertValue(alert, "host") ?? getAlertValue(alert, "instance") ?? "Unknown Host";
+            const sev = getAlertValue(alert, "severity", "UNKNOWN").toUpperCase();
+            return `- ${sev} ${alertName} on ${host}\n`;
+        });
+        message += alerts.sort().join('');
+        message += `\n`;
     }
 
     return message;

@@ -53,14 +53,16 @@ const sendGrafanaSilence = async (alert, start, end = new Date(0)) => {
     
 }
 
-const fetchGrafanaSilences = async () => {
+// GET a JSON array from Grafana's alertmanager API. Returns null on any failure so callers
+// can tell "Grafana says nothing" apart from "we couldn't ask Grafana".
+const fetchGrafanaList = async (path) => {
     if (!config.GRAFANA_URL || !config.GRAFANA_API_KEY) {
-        console.error('Grafana config missing, cannot fetch silences');
-        return [];
+        console.error(`Grafana config missing, cannot fetch ${path}`);
+        return null;
     }
 
     try {
-        const response = await fetch(`${config.GRAFANA_URL}/api/alertmanager/grafana/api/v2/silences?filter=state%3Dactive`, {
+        const response = await fetch(`${config.GRAFANA_URL}/api/alertmanager/grafana/api/v2/${path}`, {
             method: 'GET',
             headers: {
                 'Authorization': `Bearer ${config.GRAFANA_API_KEY}`,
@@ -70,16 +72,36 @@ const fetchGrafanaSilences = async () => {
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({}));
-            console.error('Grafana response:', errorData);
-            return [];
+            console.error(`Grafana response for ${path} (${response.status}):`, errorData);
+            return null;
         }
 
         const data = await response.json();
-        return data; // Returns array of silences
+        if (!Array.isArray(data)) {
+            console.error(`Unexpected Grafana response for ${path}:`, data);
+            return null;
+        }
+        return data;
     } catch (error) {
-        console.error('Failed to fetch silences:', error.message);
-        return [];
+        console.error(`Failed to fetch ${path}:`, error.message);
+        return null;
     }
 }
 
-export { sendGrafanaSilence, fetchGrafanaSilences };
+// Active silences, or null on failure.
+// Note: the API's `filter` parameter takes label matchers that are applied to the silences'
+// matchers, not a silence state, so expired/pending silences are dropped here instead.
+const fetchGrafanaSilences = async () => {
+    const silences = await fetchGrafanaList('silences');
+    return silences && silences.filter(s => s.status?.state === 'active');
+}
+
+// Alert instances currently suppressed by at least one silence, or null on failure.
+const fetchSilencedAlerts = async () => {
+    const alerts = await fetchGrafanaList('alerts?silenced=true&active=false');
+    return alerts && alerts
+        .filter(a => a.fingerprint && a.status?.state === 'suppressed' && a.status?.silencedBy?.length > 0)
+        .map(a => ({ ...a, labels: a.labels ?? {}, annotations: a.annotations ?? {} }));
+}
+
+export { sendGrafanaSilence, fetchGrafanaSilences, fetchSilencedAlerts };

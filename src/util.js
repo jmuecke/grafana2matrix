@@ -195,14 +195,16 @@ const getSeverityMatchFunction = (severity) => {
     
 }
 
-const getSilencesFilterFunction = (severity) => {
-    const matcherFunc = getSeverityMatchFunction(severity);
+// Returns a predicate selecting alerts of the given severity. Severity is read the same way as
+// everywhere else (label, then annotation), so it works for active and silenced alerts alike.
+const getAlertSeverityFilterFunction = (severity) => {
+    const matcherFunc = getSeverityMatchFunction(severity.toUpperCase());
 
-    return e => matcherFunc(e.matchers.find(v => v.name === "severity").value)
+    return alert => matcherFunc(getAlertValue(alert, "severity", "UNKNOWN").toUpperCase());
 }
 
 const getAlertValue = (a, label, defaultValue = undefined) => {
-    return a.labels[label] || a.annotations[label] || defaultValue;
+    return a.labels?.[label] || a.annotations?.[label] || defaultValue;
 }
 
 const getAdditionalLabels = (alert) => {
@@ -219,4 +221,4 @@ const getAdditionalLabels = (alert) => {
     return labels;
 };
 
-export { getMentionConfig, isCritical, isWarn, parseTimeToMinutes, sortAlertsByUsers, checkMentionMessages, checkSchedule, getSeverityMatchFunction, getSilencesFilterFunction, getAlertValue, getAdditionalLabels };
+export { getMentionConfig, isCritical, isWarn, parseTimeToMinutes, sortAlertsByUsers, checkMentionMessages, checkSchedule, getSeverityMatchFunction, getAlertSeverityFilterFunction, getAlertValue, getAdditionalLabels };
