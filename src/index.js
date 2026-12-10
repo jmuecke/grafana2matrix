@@ -20,6 +20,7 @@ import {
     deleteBotState} from './db.js';
 import { config, reloadConfig } from './config.js';
 import { sendGrafanaSilence, fetchGrafanaSilences, fetchSilencedAlerts, fetchSilencedAlertFingerprints } from './grafana.js';
+import { setupSubscriptions, notifySubscribers, isAllowedUser } from './subscriptions.js';
 
 const app = express();
 
@@ -38,6 +39,7 @@ app.use((req, _res, next) => {
 });
 
 const matrix = new MatrixServer(config.MATRIX_HOMESERVER_URL, config.MATRIX_ROOM_ID, config.MATRIX_ACCESS_TOKEN);
+setupSubscriptions(matrix);
 
 // Drop stored state for alerts that were silenced outside the bot (e.g. in the Grafana UI).
 // Grafana sends no webhook for silenced alerts, so without this they would linger in the DB.
@@ -88,7 +90,8 @@ async function sendPersistentAlertNotifications(notifications) {
 }
 
 // Silences the given alert in Grafana and reports the result in Matrix. Returns true on success.
-async function createGrafanaSilence(alertId) {
+// roomId is the room the mute reaction came from: a private chat also gets the result.
+async function createGrafanaSilence(alertId, roomId = matrix.roomID) {
     const alert = getActiveAlert(alertId);
 
     if (!alert) {
@@ -103,18 +106,22 @@ async function createGrafanaSilence(alertId) {
     if (silenceResult) {
         console.log(`Alert ${alertId} silenced successfully.`);
 
-        await matrix.sendMatrixNotification(`🔇 Alert silenced for 24h: ${severity} ${host} ${alert.labels.alertname}`);
+        const message = `🔇 Alert silenced for 24h: ${severity} ${host} ${alert.labels.alertname}`;
+        await matrix.sendMatrixNotification(message);
+        if (roomId !== matrix.roomID) {
+            await matrix.sendMatrixNotification(message, roomId);
+        }
         deleteActiveAlert(alertId);
         deleteMessageMapByAlertId(alertId);
         return true;
     }
 
-    await matrix.sendMatrixNotification(`Alert could not be silenced: ${severity} ${host} ${alert.labels.alertname}`);
+    await matrix.sendMatrixNotification(`Alert could not be silenced: ${severity} ${host} ${alert.labels.alertname}`, roomId);
     return false;
 }
 
 matrix.on("reaction", async (reaction) => {
-    const { key, targetEventId } = reaction;
+    const { key, targetEventId, roomId, sender } = reaction;
 
     if (!hasMessageMap(targetEventId)) {
         return;
@@ -142,18 +149,24 @@ matrix.on("reaction", async (reaction) => {
         return;
     }
 
-    console.log(`Received mute reaction ${key} for event ${targetEventId}, alerts ${alertIds.join(', ')}`);
+    // Outside the alert room (i.e. in private chats) only permitted users may silence alerts
+    if (roomId !== matrix.roomID && !(await isAllowedUser(matrix, sender))) {
+        console.log(`Ignoring mute reaction from ${sender} in ${roomId}: not allowed.`);
+        return;
+    }
+
+    console.log(`Received mute reaction ${key} in ${roomId} for event ${targetEventId}, alerts ${alertIds.join(', ')}`);
 
     let allSucceeded = true;
     for (const alertId of alertIds) {
-        const success = await createGrafanaSilence(alertId);
+        const success = await createGrafanaSilence(alertId, roomId);
         allSucceeded = allSucceeded && success;
     }
 
     // Several alerts of one message may be muted one by one, so avoid duplicate confirmation reactions
     const confirmation = allSucceeded ? '☑️' : '⛔️';
-    if (!(await matrix.hasUserReacted(targetEventId, confirmation))) {
-        await matrix.sendReaction(targetEventId, confirmation);
+    if (!(await matrix.hasUserReacted(targetEventId, confirmation, roomId))) {
+        await matrix.sendReaction(targetEventId, confirmation, roomId);
     }
 });
 
@@ -163,9 +176,12 @@ matrix.on("loop", () => {
 
 matrix.on("userMessage", async (event) => {
     const body = event.content?.body;
-    if (!body) {
+    // Commands in private chats are handled in subscriptions.js
+    if (!body || event.room_id !== matrix.roomID) {
         return;
-    } 
+    }
+
+    // Subscription commands (.subscribe etc.) in this room are handled in subscriptions.js
 
     if (body.startsWith(".summary")) {
         await matrix.sendReaction(event.event_id, '☑️');
@@ -286,6 +302,9 @@ app.post('/webhook', async (req, res) => {
                      const id = a.fingerprint;
                      setMessageMap(sentEventId, id);
                 }
+
+                // Forward to private chats subscribed to this host
+                await notifySubscribers(matrix, a);
             }
 
             // Prune zombie alerts (alerts that are in DB but not in the current webhook request, but ONLY for alertnames present in the webhook)
