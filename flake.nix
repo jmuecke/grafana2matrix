@@ -220,6 +220,20 @@
               description = "Do not send empty scheduled alert summaries if true";
             };
 
+            resolvedSummaryThreshold = mkOption {
+              type = types.nullOr types.ints.unsigned;
+              default = null;
+              example = 4;
+              description = "Send the CRIT and WARN summaries after a burst of at least this many resolved notifications (default: 4, 0 disables)";
+            };
+
+            resolvedSummaryDelay = mkOption {
+              type = types.nullOr types.ints.unsigned;
+              default = null;
+              example = 5;
+              description = "Minutes without a further resolved notification after which a burst counts as over (default: 5)";
+            };
+
             pruneSilencedAlerts = mkOption {
               type = types.nullOr types.bool;
               default = null;
@@ -294,6 +308,10 @@
                       SUMMARY_SCHEDULE_WARN = toString cfg.summaryScheduleWarn;
                     } // optionalAttrs (cfg.summaryScheduleSkipEmpty != null) {
                       SUMMARY_SCHEDULE_SKIP_EMPTY = cfg.summaryScheduleSkipEmpty;
+                    } // optionalAttrs (cfg.resolvedSummaryThreshold != null) {
+                      RESOLVED_SUMMARY_THRESHOLD = toString cfg.resolvedSummaryThreshold;
+                    } // optionalAttrs (cfg.resolvedSummaryDelay != null) {
+                      RESOLVED_SUMMARY_DELAY = toString cfg.resolvedSummaryDelay;
                     } // optionalAttrs (cfg.pruneSilencedAlerts != null) {
                       PRUNE_SILENCED_ALERTS = cfg.pruneSilencedAlerts;
                     } // optionalAttrs (cfg.keepAliveInterval != null) {

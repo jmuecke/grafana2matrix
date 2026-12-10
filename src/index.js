@@ -77,6 +77,36 @@ const sendSummary = async (severity, enforceSending = false) => {
     }
 };
 
+// Counts a resolved notification sent to the alert room towards the current burst of resolveds.
+const recordResolvedNotification = () => {
+    if (config.RESOLVED_SUMMARY_THRESHOLD === 0) return;
+
+    const count = Number(getBotState('resolved_burst_count') ?? 0);
+    setBotState('resolved_burst_count', String(count + 1));
+    setBotState('resolved_burst_last', new Date().toISOString());
+};
+
+// Once no resolved notification was sent for RESOLVED_SUMMARY_DELAY minutes, the burst is over:
+// if it reached RESOLVED_SUMMARY_THRESHOLD, follow up with the CRIT and WARN summaries so the
+// current state is clear after a lot of resolved messages.
+const checkResolvedSummary = async () => {
+    const count = Number(getBotState('resolved_burst_count') ?? 0);
+    if (count === 0) return;
+
+    const last = new Date(getBotState('resolved_burst_last')).getTime();
+    if (Date.now() - last < config.RESOLVED_SUMMARY_DELAY * 60 * 1000) return;
+
+    // Reset before sending, so a failing summary is not retried every minute
+    deleteBotState('resolved_burst_count');
+    deleteBotState('resolved_burst_last');
+
+    if (config.RESOLVED_SUMMARY_THRESHOLD === 0 || count < config.RESOLVED_SUMMARY_THRESHOLD) return;
+
+    console.log(`${count} resolved notifications sent, following up with summaries`);
+    await sendSummary("CRIT");
+    await sendSummary("WARN");
+};
+
 // Sends persistent alert notifications and remembers which alerts they reference, so they can be muted via reactions
 async function sendPersistentAlertNotifications(notifications) {
     for (const { message, alertIds } of notifications) {
@@ -302,6 +332,9 @@ app.post('/webhook', async (req, res) => {
                      const id = a.fingerprint;
                      setMessageMap(sentEventId, id);
                 }
+                if (a.status === 'resolved') {
+                    recordResolvedNotification();
+                }
 
                 // Forward to private chats subscribed to this host
                 await notifySubscribers(matrix, a);
@@ -384,6 +417,8 @@ const checkSummariesAndMentions = async () => {
 
     if (sendCrit) await sendSummary("CRIT");
     if (sendWarn) await sendSummary("WARN");
+
+    await checkResolvedSummary();
 };
 
 // Check every minute. Errors are logged instead of becoming unhandled rejections, which would exit the process.

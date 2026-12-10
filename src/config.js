@@ -71,6 +71,21 @@ export function reloadConfig() {
     // Drop stored alerts silenced outside the bot (e.g. in the Grafana UI). Alerts silenced via the
     // mute reaction are always dropped, whatever this is set to.
     config.PRUNE_SILENCED_ALERTS = get('PRUNE_SILENCED_ALERTS', false);
+    // Follow a burst of resolved notifications with the CRIT and WARN summaries: once at least
+    // RESOLVED_SUMMARY_THRESHOLD resolved notifications were sent and no further one followed for
+    // RESOLVED_SUMMARY_DELAY minutes. A threshold of 0 disables this.
+    config.RESOLVED_SUMMARY_THRESHOLD = nonNegativeInt('RESOLVED_SUMMARY_THRESHOLD', 4);
+    config.RESOLVED_SUMMARY_DELAY = nonNegativeInt('RESOLVED_SUMMARY_DELAY', 5);
+}
+
+function nonNegativeInt(key, defaultValue) {
+    const value = get(key, defaultValue);
+    const number = Number(value);
+    if (value === '' || !Number.isInteger(number) || number < 0) {
+        console.warn(`Invalid ${key} "${value}", falling back to ${defaultValue}`);
+        return defaultValue;
+    }
+    return number;
 }
 
 // IANA time zone used to display absolute times (e.g. "Europe/Berlin"). An invalid value would make

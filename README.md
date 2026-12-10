@@ -19,6 +19,7 @@ This project is a bridge between Grafana Alerting and Matrix. It receives webhoo
   - Sends a digest of active alerts at specific scheduled times defined in UTC.
   - Helps keep track of long-running issues.
   - By default even summaries without active alerts are sent. This can be disabled to reduce messages.
+  - After a burst of resolved notifications (by default at least 4, followed by 5 minutes without another one), the CRIT and WARN summaries are sent, so the current state is clear.
 - **Private Host Subscriptions:**
   - Open a private chat with the bot and subscribe to individual hosts (wildcards supported).
   - The private chat receives the same firing/resolved notifications as the channel, but only for the subscribed hosts.
@@ -83,6 +84,8 @@ MENTION_CONFIG_PATH=./mention-config.json
 SUMMARY_SCHEDULE_CRIT=08:00,16:00  # UTC times
 SUMMARY_SCHEDULE_WARN=08:00        # UTC times
 SUMMARY_SCHEDULE_SKIP_EMPTY=false  # default (set to true to skip scheduled summaries without active alerts)
+RESOLVED_SUMMARY_THRESHOLD=4       # default; send the summaries after at least this many resolved notifications (0 disables)
+RESOLVED_SUMMARY_DELAY=5           # default; ...once no further resolved notification was sent for this many minutes
 
 # Storage
 DB_FILE=alerts.db
