@@ -67,6 +67,8 @@ export function reloadConfig() {
     config.KEEP_ALIVE_INTERVAL = get('KEEP_ALIVE_INTERVAL', 60);
     config.ADDITIONAL_LABELS = get('ADDITIONAL_LABELS');
     config.TIMEZONE = validTimeZone(get('TIMEZONE', 'UTC'));
+    // Drop stored alerts silenced outside the bot (e.g. in the Grafana UI). Alerts silenced via the
+    // mute reaction are always dropped, whatever this is set to.
     config.PRUNE_SILENCED_ALERTS = get('PRUNE_SILENCED_ALERTS', false);
 }
 

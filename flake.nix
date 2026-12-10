@@ -216,7 +216,7 @@
               type = types.nullOr types.bool;
               default = null;
               example = true;
-              description = "Drop stored state of alerts silenced in Grafana (default: false)";
+              description = "Also drop stored state of alerts silenced outside the bot, e.g. in the Grafana UI (default: false). Alerts silenced via the Matrix reaction are always dropped.";
             };
 
             additionalLabels = mkOption {
