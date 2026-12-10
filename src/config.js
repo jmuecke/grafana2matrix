@@ -67,6 +67,7 @@ export function reloadConfig() {
     config.KEEP_ALIVE_INTERVAL = get('KEEP_ALIVE_INTERVAL', 60);
     config.ADDITIONAL_LABELS = get('ADDITIONAL_LABELS');
     config.TIMEZONE = validTimeZone(get('TIMEZONE', 'UTC'));
+    config.PRUNE_SILENCED_ALERTS = get('PRUNE_SILENCED_ALERTS', false);
 }
 
 // IANA time zone used to display absolute times (e.g. "Europe/Berlin"). An invalid value would make

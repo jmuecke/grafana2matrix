@@ -40,7 +40,10 @@ const matrix = new MatrixServer(config.MATRIX_HOMESERVER_URL, config.MATRIX_ROOM
 
 // Drop stored state for alerts that were silenced directly in Grafana (not via the bot).
 // Grafana sends no webhook for silenced alerts, so without this they would linger in the DB.
+// Off by default; enable with PRUNE_SILENCED_ALERTS=true.
 const pruneSilencedAlerts = async () => {
+    if (!config.PRUNE_SILENCED_ALERTS) return;
+
     const silenced = await fetchSilencedAlertFingerprints();
     if (!silenced) return;
 

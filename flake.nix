@@ -212,6 +212,13 @@
               description = "Do not send empty scheduled alert summaries if true";
             };
 
+            pruneSilencedAlerts = mkOption {
+              type = types.nullOr types.bool;
+              default = null;
+              example = true;
+              description = "Drop stored state of alerts silenced in Grafana (default: false)";
+            };
+
             additionalLabels = mkOption {
               type = types.nullOr types.str;
               default = null;
@@ -272,6 +279,8 @@
                       SUMMARY_SCHEDULE_WARN = toString cfg.summaryScheduleWarn;
                     } // optionalAttrs (cfg.summaryScheduleSkipEmpty != null) {
                       SUMMARY_SCHEDULE_SKIP_EMPTY = cfg.summaryScheduleSkipEmpty;
+                    } // optionalAttrs (cfg.pruneSilencedAlerts != null) {
+                      PRUNE_SILENCED_ALERTS = cfg.pruneSilencedAlerts;
                     } // optionalAttrs (cfg.keepAliveInterval != null) {
                       KEEP_ALIVE_INTERVAL = toString cfg.keepAliveInterval;
                     } // optionalAttrs (cfg.additionalLabels != null) {

@@ -71,6 +71,7 @@ TIMEZONE=Europe/Berlin            # IANA time zone for times shown in messages (
 # Grafana Configuration (Required for Silencing)
 GRAFANA_URL=https://your-grafana-instance.com
 GRAFANA_API_KEY=your_grafana_api_key
+PRUNE_SILENCED_ALERTS=false       # default (set to true to drop stored alerts that are silenced in Grafana)
 
 # Mention Feature
 MENTION_CONFIG_PATH=./mention-config.json
